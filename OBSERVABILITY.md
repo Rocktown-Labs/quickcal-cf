@@ -21,11 +21,12 @@ The old Vercel `NEXT_PUBLIC_SENTRY_DSN` value becomes `SENTRY_DSN`. The other
 Sentry values keep their names. No Sentry settings are copied from Vercel by the
 script. All Sentry packages are pinned to the same SDK version.
 
-Google authorized JavaScript origins: `https://quickcal-web.rocktown-labs.workers.dev`
-and, at cutover, `https://quickcalai.com`. Redirect URIs:
+Google authorized JavaScript origins: `https://quickcalai.com` (the
+`www.quickcalai.com` alias redirects to the apex). The `workers.dev` origins are
+retained only for previews/dev.
 
-- Current: `https://quickcal-server.rocktown-labs.workers.dev/api/auth/callback/google`
-- After cutover: `https://api.quickcalai.com/api/auth/callback/google`
+- Production redirect URI: `https://api.quickcalai.com/api/auth/callback/google`
+- Preview/dev redirect URI (if needed): `https://quickcal-server.rocktown-labs.workers.dev/api/auth/callback/google`
 
 GitHub's Deploy workflow supplies the runtime DSN, uses the commit SHA as the
 release, and supplies upload credentials only to the build. Sentry is disabled

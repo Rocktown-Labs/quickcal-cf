@@ -1,23 +1,24 @@
 # QuickCalAI Production Cutover Checklist
 
-This is the ordered runbook for moving `quickcalai.com` from the legacy Vercel + Clerk app to the Cloudflare Workers app. The legacy app stays live as the rollback until every smoke test on the new domain passes.
+This runbook moved `quickcalai.com` from the legacy Vercel + Clerk app to the Cloudflare Workers app. **The cutover completed on 2026-12-05.** The legacy app is no longer in the request path but remains the rollback and Clerk-import source until it is retired.
 
 ## Current topology
 
-| Piece | Current | Target |
+| Piece | Live | Rollback |
 | --- | --- | --- |
-| Web | Vercel (legacy Clerk app) at `https://quickcalai.com` | `quickcal-web` Worker at `https://quickcalai.com` |
-| API / auth | Vercel/Clerk (legacy) | `quickcal-server` Worker at `https://api.quickcalai.com` |
-| DNS | AWS Route 53 (or the registrar) | Cloudflare zone (needed for Worker custom domains) |
-| Users | Clerk | Imported into D1; password users reset, Google users link |
-| Data | Legacy Clerk/Vercel stores | D1 + R2; legacy data exported before teardown |
+| Web | `quickcal-web` Worker at `https://quickcalai.com` | Vercel legacy app |
+| API / auth | `quickcal-server` Worker at `https://api.quickcalai.com` | Vercel/Clerk |
+| DNS | Cloudflare zone (`louis`/`ursula.ns.cloudflare.com`) | Route 53 hosted zone export |
+| Users | D1 (Clerk import as needed) | Clerk |
+| Data | D1 + R2 | Legacy Clerk/Vercel stores |
 
-The new app is already deployed on:
+Production URLs:
 
-- Web: `https://quickcal-web.rocktown-labs.workers.dev`
-- API: `https://quickcal-server.rocktown-labs.workers.dev`
+- Web: `https://quickcalai.com` (Worker: `quickcal-web`)
+- API: `https://api.quickcalai.com` (Worker: `quickcal-server`)
+- Internal Worker URLs: `quickcal-web.rocktown-labs.workers.dev` / `quickcal-server.rocktown-labs.workers.dev`
 
-`quickcalai.com` still points at the legacy app. Do not remove the Vercel project, its domain, or the Clerk data until the cutover is verified.
+`www.quickcalai.com` redirects to the apex. Do not remove the Vercel project, its domain, or Clerk data until the rollback window is closed.
 
 ## 1. Configure the external services
 
@@ -183,9 +184,11 @@ Notes:
 - The script warns if the login URL is a `workers.dev` host.
 - Send the full announcement **after** the domain cutover and after Google/Stripe/Resend/Sent.dm are verified, or the email will point at the old app.
 
-## 7. Cut the domain over
+## 7. Cut the domain over (completed 2026-12-05)
 
-Cloudflare Workers custom domains require the `quickcalai.com` zone to be active in the Cloudflare account. The recommended path is to move the DNS zone from AWS to Cloudflare:
+Cloudflare Workers custom domains require the `quickcalai.com` zone to be active in the Cloudflare account. The completed path was:
+
+> **Cutover note:** the domain had expired on 2026-11-18 and was in registrar `clientHold`, which stopped DNS resolution. It was renewed, auto-renew was enabled, and the Cloudflare zone was reactivated. Keep auto-renew on.
 
 1. **Export the current DNS** from Route 53 (or the registrar) and keep it for rollback.
 2. Add `quickcalai.com` as a zone in Cloudflare; import the records.
@@ -203,7 +206,16 @@ Cloudflare Workers custom domains require the `quickcalai.com` zone to be active
 9. Update the Stripe webhook to `https://api.quickcalai.com/api/auth/stripe/webhook`.
 10. The MCP resource becomes `https://api.quickcalai.com/mcp`; re-run one MCP OAuth connection and confirm discovery.
 
-If you cannot move the zone yet, **do not** point `quickcalai.com` at the Worker with an ad-hoc CNAME: Workers custom domains are zone-scoped, and the legacy Vercel app is the safe rollback. Move the zone first, then cut over.
+### 7b. Post-cutover verification
+
+- **Google OAuth:** the authorize URL must contain `redirect_uri=https://api.quickcalai.com/api/auth/callback/google`.
+- **Stripe:** the webhook endpoint must be `https://api.quickcalai.com/api/auth/stripe/webhook`, with the four subscription events enabled.
+- **Resend:** `extractions.quickcalai.com` must show verified; SPF/DKIM/DMARC records are in the Cloudflare zone.
+- **Cookies/CORS:** `https://quickcalai.com` must receive `Access-Control-Allow-Origin` from the API; other origins must not.
+- **MCP:** the `WWW-Authenticate` challenge must advertise `resource="https://api.quickcalai.com/mcp"`.
+- **Rollback:** the Route 53 hosted-zone export and Vercel project remain available until the legacy app is retired.
+
+If you ever move the zone again, **do not** point `quickcalai.com` at the Worker with an ad-hoc CNAME: Workers custom domains are zone-scoped, and the legacy Vercel app is the safe rollback.
 
 ### Cookie / CORS topology
 

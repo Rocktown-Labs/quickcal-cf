@@ -8,10 +8,10 @@ There are **two** QuickCalAI deployments right now:
 
 | | Where | Status |
 | --- | --- | --- |
-| **Legacy app** | Vercel + Clerk, serving `https://quickcalai.com` | Still live; this is the rollback |
-| **New app** | Cloudflare Workers, `quickcal-web` + `quickcal-server` | Live on `*.rocktown-labs.workers.dev`; cutover pending |
+| **Legacy app** | Vercel + Clerk | No longer serving `quickcalai.com`; retained as rollback until retired |
+| **New app** | Cloudflare Workers, `quickcal-web` + `quickcal-server` | Live on `https://quickcalai.com` and `https://api.quickcalai.com` |
 
-The domain’s DNS is at AWS (Route 53). The new app is the target; the legacy Vercel/Clerk app stays up until the cutover is verified. The Clerk user import and the announcement email scripts are ready but should be run in the order described in [DEPLOYMENT.md](./DEPLOYMENT.md). Do not delete the Vercel project or Clerk data until the new app has been verified on `quickcalai.com`.
+The domain’s DNS is on Cloudflare, and the cutover completed on **2026-12-05**. The legacy Vercel/Clerk app is retained as the rollback and Clerk user-import source until it is retired. The Clerk import and announcement scripts should be run in the order described in [DEPLOYMENT.md](./DEPLOYMENT.md).
 
 The latest security review and fixes are in [SECURITY-AUDIT.md](./SECURITY-AUDIT.md).
 
@@ -139,8 +139,9 @@ Lint/format also runs via lefthook on commit (oxlint + oxfmt on staged files).
 
 Deploys are managed with Alchemy from `packages/infra`. GitHub Actions (`.github/workflows/deploy.yml`) deploys on push to `main` (stage `prod`). PR previews are **opt-in** via the `ENABLE_PREVIEW_DEPLOY` repository variable because a preview needs its own `CORS_ORIGIN` and app env; until that is configured, PR CI runs type checks and tests only.
 
-- Production web: https://quickcal-web.rocktown-labs.workers.dev
-- Production API: https://quickcal-server.rocktown-labs.workers.dev
+- Production web: https://quickcalai.com (Worker: `quickcal-web`)
+- Production API: https://api.quickcalai.com (Worker: `quickcal-server`)
+- Internal Worker URLs: `quickcal-web.rocktown-labs.workers.dev` / `quickcal-server.rocktown-labs.workers.dev`
 - Deploy manually: `cd packages/infra && bunx alchemy deploy --stage prod`
 
 ### Environment / secrets
@@ -197,7 +198,7 @@ signed-in user changes.
 
 ## Production cutover runbook
 
-The detailed, ordered checklist is in [DEPLOYMENT.md](./DEPLOYMENT.md). The short version:
+The domain cutover completed on **2026-12-05**. The detailed checklist in [DEPLOYMENT.md](./DEPLOYMENT.md) remains useful for verification, Stripe/Resend/MCP checks, and legacy teardown. The original sequence was:
 
 1. **Configure the external services** — real Google OAuth credentials (authorized redirect URI for the final API domain, e.g. `https://api.quickcalai.com/api/auth/callback/google`), real Stripe keys + webhook endpoint, Resend sending domain (`extractions.quickcalai.com`), and Sent.dm sender. Run the `/admin` Stripe sync once the keys are live.
 2. **Set `ADMIN_USER_IDS`** to the owner’s Better-Auth user ID (not the Clerk ID), then redeploy.
@@ -231,5 +232,5 @@ quickcal-cf/
 - Web and API are deployed and functional end-to-end on the Cloudflare Workers URLs: email auth with verification + password reset, uploads, extraction, review/edit, share links with revocation, calendar feed, API keys, MCP, and admin Stripe sync.
 - Google OAuth, Stripe checkout, Resend, and Sent.dm require real credentials in the deploy environment; the app degrades gracefully when optional integrations are absent.
 - The native app mirrors the web app (auth, uploader, files/review, settings, billing, API keys, feed). It needs a device build/test pass plus EAS/Apple/Google signing credentials before store submission; `apps/native/eas.json` has preview/production profiles.
-- `quickcalai.com` is still served by the legacy Vercel/Clerk app. The Cloudflare app is ready for the cutover described above; the legacy app remains the rollback until the domain is verified.
+- `quickcalai.com` and `api.quickcalai.com` are served by the Cloudflare Workers app. The legacy Vercel/Clerk app is no longer in the request path and remains the rollback until it is retired.
 - Clerk users should be imported with the dry-run → apply flow above; the importer is idempotent, so a re-run is safe.
